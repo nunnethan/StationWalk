@@ -1,0 +1,12 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+work/
+*.osm.pbf
+*.sqlite
+*.sqlite.gz
+*-csv.zip
+.pytest_cache/
+.DS_Store
+release/
