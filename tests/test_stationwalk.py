@@ -169,3 +169,37 @@ def test_a_walk_between_two_stations(tmp_path):
     assert (walk["atco"], walk["kind"], walk["mapped"], walk["road"], walk["estimated"]) == \
         ("940GZZLUBET", "subway", 265, 177, 11)
     assert walk["minutes"] == 4 and 250 < walk["straight"] < 310
+
+
+# A Tube station's entrance lies nearest to a railway station's name, and a footbridge from its
+# platforms to the next railway station goes the other way (Waterloo East, 0.3.0).
+EAST_STATIONS = """\
+n1 v1 Trailway=station,ref:crs=WST,name=West x-1.00000 y51.00000
+n2 v1 Trailway=station,ref:crs=EST,name=East x-0.99500 y51.00000
+"""
+EAST_WAYS = """\
+n10 v1 Trailway=train_station_entrance x-1.00000 y51.00000
+n30 v1 Trailway=subway_entrance x-0.99480 y51.00010
+w20 v1 Thighway=footway,name=The%20%Footbridge Nn10x-1.00000y51.00000,n11x-0.99600y51.00000
+w21 v1 Trailway=platform,ref=A Nn11x-0.99600y51.00000,n12x-0.99500y51.00000,n13x-0.99500y51.00005,n14x-0.99600y51.00005,n11x-0.99600y51.00000
+w22 v1 Thighway=residential,name=Long%20%Road Nn10x-1.00000y51.00000,n15x-1.00000y51.00300
+w23 v1 Thighway=residential Nn15x-1.00000y51.00300,n16x-0.99480y51.00300
+w24 v1 Thighway=residential,name=Short%20%Street Nn16x-0.99480y51.00300,n30x-0.99480y51.00010
+w25 v1 Trailway=platform,ref=1,subway=yes Nn15x-1.00000y51.00300,n17x-1.00010y51.00300
+"""
+
+
+def test_a_railway_station_is_reached_by_its_platforms_not_the_undergrounds_door(tmp_path):
+    from stationwalk import links
+    points = links.station_points(EAST_STATIONS.splitlines())
+    boxes = tmp_path / "links"
+    boxes.mkdir()
+    for crs in ("WST", "EST"):
+        (boxes / f"{crs}.opl").write_text(EAST_WAYS)
+    out = tmp_path / "sw.sqlite"
+    links.build_links(points, boxes, out)
+    [walk] = db.Walks(out).links("WST")
+    assert walk["crs"] == "EST" and 275 < walk["mapped"] < 290 and walk["estimated"] == 0
+    assert walk["streets"] == [["The Footbridge", walk["mapped"]]]
+    [back] = db.Walks(out).links("EST")
+    assert back["mapped"] == walk["mapped"] and back["streets"] == walk["streets"]

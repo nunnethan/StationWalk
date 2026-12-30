@@ -1,6 +1,6 @@
 # Database schema
 
-One SQLite file with five tables. The CSV export holds the same tables, one file each, plus `meta.json`. Schema version 2 (`meta.schema`); version 1 had no `links` table.
+One SQLite file with five tables. The CSV export holds the same tables, one file each, plus `meta.json`. Schema version 3 (`meta.schema`); version 1 had no `links` table.
 
 ## stations
 
@@ -69,5 +69,6 @@ Walks over the street from a National Rail station to every station within 1 km 
 | mapped | integer | metres walked on ways mapped in OSM |
 | estimated | integer | metres from a station's point to the nearest mapped way, where it has no entrance mapped |
 | road | integer | metres of the mapped part on public roads |
+| streets | text | JSON: `[[name, metres], …]`, the ways walked along in order, those of one name together. The names are OSM's; `null` where a way has none, or crosses an area, or is railway too. Added in schema version 3 |
 
-The walk is from entrance to entrance where OSM has the entrances (`railway=train_station_entrance`, `railway=subway_entrance`) within 150 m of the station; nothing is added for walking inside the stations.
+The walk is from entrance to entrance where OSM has the entrances (`railway=train_station_entrance`, `railway=subway_entrance`) within 150 m of the station. A National Rail station's ways in also include its own platforms, wherever a mapped path meets one, and never an Underground entrance (0.3). Nothing is added for walking inside the stations.

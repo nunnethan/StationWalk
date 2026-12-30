@@ -11,22 +11,29 @@ an area, both named alike, within DEDUPE_METRES) are one station.
 
 For each National Rail station (ref:crs), a walk is worked out to every other station
 within LINK_METRES in a straight line:
-1. Each station's way in: the station entrances mapped within ENTRANCE_METRES of it
+1. Each station's ways in: the station entrances mapped within ENTRANCE_METRES of it
    (railway=train_station_entrance, railway=subway_entrance, or entrance=* nodes tagged
-   with railway=*) that lie on a walkable way; else the walkable node nearest to it,
-   within SNAP_METRES. From the station's point to that node is not walked over mapped
-   paths: it is counted as estimated, at 1.2 m/s.
+   with railway=*) that lie on a walkable way. A National Rail station has no use for a
+   subway_entrance, but has its own platforms too: wherever a mapped path meets one within
+   PLATFORM_METRES of the station and nearer to it than to any other. (Until 0.3 Waterloo
+   East's only way in was the Underground's at Southwark, and the walk from Waterloo 817 m
+   by the streets, not over the footbridge.) With no entrance mapped, the walkable node
+   nearest to the station too, within SNAP_METRES. From the station's point to that node is not walked
+   over mapped paths: it is counted as estimated, at 1.2 m/s.
 2. The quickest walk over OSM's walkable ways and public roads, at the speeds of route.py
    (1.2 m/s on the level, stairs, escalators and lifts slower). That part is mapped.
 3. Nothing is added for walking inside either station to its platforms: a user adds that.
+4. The names of the ways walked along, in order, with the metres along each (`streets`):
+   names as OSM has them, null for a way without one.
 
-The rows go into the `links` table of the StationWalk database (schema version 2).
+The rows go into the `links` table of the StationWalk database (schema version 3).
 """
 from __future__ import annotations
 
 import argparse
 import collections
 import heapq
+import json
 import math
 import re
 import subprocess
@@ -35,13 +42,14 @@ from pathlib import Path
 
 from . import db as database
 from .build import LOC, WALK_TAGS, log, osmium, peak_mb, sha256, split
-from .graph import ROADS, _tags, read_opl, walk_area, walkable
+from .graph import ROADS, _tags, is_platform, read_opl, walk_area, walkable
 from .route import edge_cost
 
 LINK_METRES = 1000.0
 BOX_METRES = LINK_METRES + 400.0
 ENTRANCE_METRES = 150.0
 SNAP_METRES = 150.0
+PLATFORM_METRES = 400.0
 DEDUPE_METRES = 150.0
 WALK = 1.2
 # Walks longer than this aren't kept: a train or the Tube is the way.
@@ -150,17 +158,36 @@ class Streets:
                     kind = "escalator" if t.get("conveying") in ("yes", "forward", "backward", "reversible") else "stairs"
                 elif h == "elevator":
                     kind = "lift"
-                road = h in ROADS
+                # (a way that's railway too has the line's name, not a street's)
+                road, name = h in ROADS, None if t.get("railway") else (t.get("name") or "").strip() or None
                 for a, b in zip(ids, ids[1:]):
                     pa, pb = P(a), P(b)
                     self.pos[a], self.pos[b] = pa, pb
                     m = math.dist(pa, pb)
-                    self.adj[a].append((b, m, kind, road))
-                    self.adj[b].append((a, m, kind, road))
+                    self.adj[a].append((b, m, kind, road, name))
+                    self.adj[b].append((a, m, kind, road, name))
             elif len(ids) > 3 and ids[0] == ids[-1] and walk_area(t):
                 self._area(f"A{wid}", ids, P)
+        self.platforms = self._platforms(ways, rels, P)
+        self.tags = nodes
         self.entrances = [nid for nid, n in nodes.items() if nid in self.adj and
                           (n[2].get("railway") in ENTRANCES or (n[2].get("entrance") and n[2].get("railway")))]
+
+    def _platforms(self, ways, rels, P) -> list[tuple[tuple[float, float], list]]:
+        """(centre, the nodes where a mapped path meets it) for each railway platform."""
+        nodes_of = {wid: ids for wid, ids, _ in ways}
+        drawn = [(ids, t) for _, ids, t in ways] + [
+            ([i for kind, ref, _ in members if kind == "w" for i in nodes_of.get(ref, ())], t) for _, members, t in rels]
+        out = []
+        for ids, t in drawn:
+            metro = any(t.get(k) == "yes" for k in ("subway", "light_rail", "tram", "monorail")) and t.get("train") != "yes"
+            if not is_platform(t) or metro or (t.get("name") or "").endswith(" Line"):
+                continue
+            on = [i for i in dict.fromkeys(ids) if i in self.adj]
+            if on:
+                pts = [self.pos[i] for i in on]
+                out.append(((sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)), on))
+        return out
 
     def _area(self, hub, ids, P):
         on = [i for i in dict.fromkeys(ids) if i in self.adj]
@@ -171,20 +198,31 @@ class Streets:
         self.pos[hub] = centre
         for i in on:
             m = math.dist(centre, self.pos[i])
-            self.adj[hub].append((i, m, "level", False))
-            self.adj[i].append((hub, m, "level", False))
+            self.adj[hub].append((i, m, "level", False, None))
+            self.adj[i].append((hub, m, "level", False, None))
 
     def local(self, lat: float, lon: float) -> tuple[float, float]:
         return lon * 111320 * self.k, lat * 110540
 
-    def ways_in(self, p: dict) -> list[tuple[object, float]]:
-        """(graph node, metres not on mapped paths) for a station's ways in."""
+    def ways_in(self, p: dict, others: list[dict] = ()) -> list[tuple[object, float]]:
+        """(graph node, metres not on mapped paths) for a station's ways in. `others`: the
+        stations near it, as a platform belongs to the nearest."""
         here = self.local(p["lat"], p["lon"])
         pos = self.pos
-        doors = [(n, math.dist(here, pos[n])) for n in self.entrances if n in pos]
+        rail = bool(p["crs"]) and p["kind"] not in ("subway", "light_rail", "tram", "monorail")
+        doors = [(n, math.dist(here, pos[n])) for n in self.entrances if n in pos
+                 and not (rail and self.tags[n][2].get("railway") == "subway_entrance")]
         doors = [(n, d) for n, d in doors if d <= ENTRANCE_METRES]
-        if doors:
-            return [(n, 0.0) for n, _ in doors]
+        mapped = bool(doors)        # with platforms alone, the nearest path stays a way in too: some aren't joined to it
+        if rail:
+            rivals = [self.local(q["lat"], q["lon"]) for q in others if q["crs"] and q["crs"] != p["crs"]]
+            for centre, on in self.platforms:
+                away = math.dist(here, centre)
+                if away <= PLATFORM_METRES and all(away <= math.dist(r, centre) for r in rivals):
+                    doors += [(n, 0.0) for n in on]
+        out = [(n, 0.0) for n in dict.fromkeys(n for n, _ in doors)]
+        if mapped:
+            return out
         best = None
         for n, q in pos.items():
             if isinstance(n, str) or n not in self.adj:
@@ -192,12 +230,13 @@ class Streets:
             d = math.dist(here, q)
             if d <= SNAP_METRES and (best is None or d < best[1]):
                 best = (n, d)
-        return [best] if best else []
+        return out + ([best] if best else [])
 
     def walk(self, start: list[tuple[object, float]], targets: dict[str, list[tuple[object, float]]]) -> dict:
         """The quickest walk from the start to each target: key → (seconds, mapped metres,
-        estimated metres, metres on roads)."""
+        estimated metres, metres on roads, [[name or None, metres], …] along the way)."""
         dist: dict = {}
+        came: dict = {}
         heap = []
         tie = 0
         for n, gap in start:
@@ -223,21 +262,35 @@ class Streets:
             for key, gap in wanted.get(n, ()):
                 total = s + gap / WALK
                 if key not in found or total < found[key][0]:
-                    found[key] = (total, mapped, est + gap, road)
+                    found[key] = (total, mapped, est + gap, road, self._streets(came, n))
                 left.discard(key)
-            for m, length, kind, on_road in self.adj[n]:
+            for m, length, kind, on_road, name in self.adj[n]:
                 ns = s + edge_cost(length, kind)
                 if ns < dist.get(m, (1e18,))[0]:
                     dist[m] = (ns, mapped + length, est, road + (length if on_road else 0.0))
+                    came[m] = (n, name, length)
                     tie += 1
                     heapq.heappush(heap, (ns, tie, m))
         return found
 
 
+    @staticmethod
+    def _streets(came: dict, end) -> list[list]:
+        """The ways walked along to `end`, in order, those of one name together."""
+        out: list[list] = []
+        while end in came:
+            end, name, length = came[end]
+            if out and out[-1][0] == name:
+                out[-1][1] += length
+            else:
+                out.append([name, length])
+        return [[name, round(m)] for name, m in reversed(out)]
+
+
 def link_rows(crs: str, here: dict, near: list[dict], data) -> list[tuple]:
     streets = Streets(data, here["lat"], here["lon"])
-    start = streets.ways_in(here)
-    targets = {q["key"]: streets.ways_in(q) for q in near}
+    start = streets.ways_in(here, near)
+    targets = {q["key"]: streets.ways_in(q, [here, *near]) for q in near}
     found = streets.walk(start, targets) if start else {}
     rows = []
     for q in near:
@@ -245,12 +298,12 @@ def link_rows(crs: str, here: dict, near: list[dict], data) -> list[tuple]:
         got = found.get(q["key"])
         if got is None or got[0] > MAX_SECONDS:
             rows.append((crs, q["key"], q["crs"] or None, q["atco"] or None, q["name"], q["kind"], q["osm"],
-                         round(q["lat"], 6), round(q["lon"], 6), round(straight), None, None, None, None, None))
+                         round(q["lat"], 6), round(q["lon"], 6), round(straight), None, None, None, None, None, None))
             continue
-        seconds, mapped, est, road = got
+        seconds, mapped, est, road, along = got
         rows.append((crs, q["key"], q["crs"] or None, q["atco"] or None, q["name"], q["kind"], q["osm"],
                      round(q["lat"], 6), round(q["lon"], 6), round(straight), round(seconds),
-                     math.ceil(seconds / 60), round(mapped), round(est), round(road)))
+                     math.ceil(seconds / 60), round(mapped), round(est), round(road), json.dumps(along, ensure_ascii=False)))
     return rows
 
 
@@ -295,7 +348,7 @@ def build_links(points: list[dict], boxes: Path, db_path: Path, extract_sha: str
         f = boxes / f"{crs}.opl"
         data = read_opl(open(f)) if f.exists() else ({}, [], [])
         rows = link_rows(crs, by_crs[crs], near[crs], data)
-        con.executemany(f"INSERT OR REPLACE INTO links VALUES ({', '.join('?' * 15)})", rows)
+        con.executemany(f"INSERT OR REPLACE INTO links VALUES ({', '.join('?' * 16)})", rows)
         counts["stations"] += 1
         counts["links"] += len(rows)
         for r in rows:

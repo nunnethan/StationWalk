@@ -5,4 +5,4 @@ The software is under the MIT licence (LICENSE). The databases it builds contain
 information from OpenStreetMap, © OpenStreetMap contributors, and are available under the
 Open Database Licence (ODbL) 1.0 (DATA-LICENCE.md).
 """
-__version__ = "0.2.0"
+__version__ = "0.3.0"

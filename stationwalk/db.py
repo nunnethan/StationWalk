@@ -15,7 +15,7 @@ from .route import platform_of
 LICENCE = "Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/"
 ATTRIBUTION = ("Contains information from OpenStreetMap (https://www.openstreetmap.org/copyright), "
                "© OpenStreetMap contributors, made available under the Open Database License (ODbL).")
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS stations (
@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS links (
     mapped INTEGER,               -- metres walked on ways mapped in OSM
     estimated INTEGER,            -- metres from a station's point to the nearest mapped way (no entrance mapped)
     road INTEGER,                 -- metres of the mapped part on public roads
+    streets TEXT,                 -- JSON: [[name or null, metres], ...] of the ways walked along, in order (schema 3)
     PRIMARY KEY (crs, other));
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
@@ -61,6 +62,8 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 def connect(path: Path) -> sqlite3.Connection:
     con = sqlite3.connect(path)
     con.executescript(SCHEMA)
+    if "streets" not in {row[1] for row in con.execute("PRAGMA table_info(links)")}:    # a schema 2 database
+        con.execute("ALTER TABLE links ADD COLUMN streets TEXT")
     con.execute("INSERT OR REPLACE INTO meta VALUES ('schema', ?)", (SCHEMA_VERSION,))
     return con
 
@@ -128,12 +131,15 @@ class Walks:
             con = self._open()
             if con is None:
                 return []
+            ask = ("SELECT other, other_crs, other_atco, other_name, other_kind, other_lat, other_lon, "
+                   "straight, seconds, minutes, mapped, estimated, road{} FROM links WHERE crs = ?")
             try:
-                rows = con.execute("SELECT other, other_crs, other_atco, other_name, other_kind, other_lat, other_lon, "
-                                   "straight, seconds, minutes, mapped, estimated, road FROM links WHERE crs = ?",
-                                   (crs.upper(),)).fetchall()
-            except sqlite3.OperationalError:  # a schema 1 database
-                return []
+                rows = con.execute(ask.format(", streets"), (crs.upper(),)).fetchall()
+            except sqlite3.OperationalError:
+                try:
+                    rows = [(*row, None) for row in con.execute(ask.format(""), (crs.upper(),))]    # schema 2
+                except sqlite3.OperationalError:  # a schema 1 database
+                    return []
         keys = ("other", "crs", "atco", "name", "kind", "lat", "lon", "straight", "seconds", "minutes", "mapped",
-                "estimated", "road")
-        return [dict(zip(keys, r)) for r in rows]
+                "estimated", "road", "streets")
+        return [{**dict(zip(keys, r)), "streets": json.loads(r[-1]) if r[-1] else []} for r in rows]

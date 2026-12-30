@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stationwalk"
-version = "0.2.0"
+version = "0.3.0"
 description = "Walks between platforms at Great Britain's railway stations, from OpenStreetMap"
 readme = "README.md"
 license = {text = "MIT (software); databases built with it: ODbL 1.0"}
