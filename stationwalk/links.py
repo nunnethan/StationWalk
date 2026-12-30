@@ -38,9 +38,10 @@ import math
 import re
 import subprocess
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
-from . import db as database
+from . import __version__, db as database
 from .build import LOC, WALK_TAGS, log, osmium, peak_mb, sha256, split
 from .graph import ROADS, _tags, is_platform, read_opl, walk_area, walkable
 from .route import edge_cost
@@ -338,7 +339,7 @@ def read_extract(extract: Path, work: Path) -> tuple[list[dict], Path]:
     return points, boxes
 
 
-def build_links(points: list[dict], boxes: Path, db_path: Path, extract_sha: str = "") -> dict:
+def build_links(points: list[dict], boxes: Path, db_path: Path, extract_sha: str = "", release: str = "") -> dict:
     near = neighbours(points)
     by_crs = {p["crs"]: p for p in points if p["crs"]}
     con = database.connect(db_path)
@@ -359,6 +360,10 @@ def build_links(points: list[dict], boxes: Path, db_path: Path, extract_sha: str
     con.execute("INSERT OR REPLACE INTO meta VALUES ('links', ?)", (str(counts),))
     con.execute("INSERT OR REPLACE INTO meta VALUES ('schema', ?)", (database.SCHEMA_VERSION,))
     con.execute("INSERT OR REPLACE INTO meta VALUES ('linksExtractSha256', ?)", (extract_sha,))
+    con.execute("INSERT OR REPLACE INTO meta VALUES ('linksSoftware', ?)", (f"StationWalk {__version__}",))
+    con.execute("INSERT OR REPLACE INTO meta VALUES ('linksBuilt', ?)", (datetime.now(timezone.utc).isoformat(timespec="seconds"),))
+    if release:      # these walks made again for a database already released: a release of its own
+        con.execute("INSERT OR REPLACE INTO meta VALUES ('release', ?)", (release,))
     con.commit()
     con.close()
     return counts
@@ -370,6 +375,7 @@ def main(argv=None):
     ap.add_argument("--work", type=Path, default=Path("work"))
     ap.add_argument("--db", type=Path, default=Path("stationwalk.sqlite"))
     ap.add_argument("--reuse", action="store_true", help="use the boxes a previous run left in --work")
+    ap.add_argument("--release", default="", help="the release tag to record, when only these walks are made again, e.g. db-2026-12-18-r2")
     args = ap.parse_args(argv)
     args.work.mkdir(parents=True, exist_ok=True)
     started = time.time()
@@ -391,5 +397,5 @@ def main(argv=None):
         points, boxes = read_extract(args.extract, args.work)
         (args.work / "links-extract.json").write_text(json.dumps({"sha256": extract_sha}))
     log("stations", len(points))
-    counts = build_links(points, boxes, args.db, extract_sha)
+    counts = build_links(points, boxes, args.db, extract_sha, args.release)
     log("done", counts, "seconds", round(time.time() - started), "peak MB", peak_mb())

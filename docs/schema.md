@@ -48,7 +48,8 @@ One row for each ordered pair of platforms at a station (a to b and b to a are s
 | osmDate | the extract’s replication timestamp |
 | extractUrl, extractFile, extractSha256 | where the extract came from, and its checksum |
 | osmium | the osmium-tool version used |
-| software | the StationWalk version that built the file |
+| software | the StationWalk version that built the stations and the walks inside them |
+| linksSoftware, linksBuilt | the version that worked out the walks between stations, and when (from 0.3) |
 | built | when the build finished (UTC) |
 | counts | JSON: stations, platforms, pairs, pairs with a walk |
 | licence, attribution | the ODbL and the credit to OpenStreetMap |

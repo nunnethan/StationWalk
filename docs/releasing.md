@@ -15,6 +15,8 @@ Every database that anyone uses publicly is first published here, byte for byte,
        links --extract /work/great-britain-latest.osm.pbf --work /work --db /work/stationwalk.sqlite
    ```
 
+   To make only the walks between stations again, from the same extract, run `links` on the released database with `--release db-YYYY-MM-DD-r2`.
+
    The walks between stations must come from the same extract as the rest: `links` refuses a different file, and `check` fails if they differ.
 
 3. **Check** it: `python -m stationwalk check work/stationwalk.sqlite` must print `ok`. Compare its coverage with the last release’s, and look at the stations whose `signature` changed.
