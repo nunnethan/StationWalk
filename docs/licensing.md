@@ -15,6 +15,7 @@ Sources, read in December 2026:
 | StationWalk’s code | not data: software that reads the Database | MIT |
 | The intermediate files a build writes (filtered `.pbf`, one OPL file per station) | Derivative Databases, used only inside the build | not published; anyone can make them again with the code |
 | The StationWalk database (`stationwalk-*.sqlite`, the CSV export) | a Derivative Database | ODbL, published in full |
+| The doors database (`stationwalk-doors-*.sqlite`, the CSV export) | a Derivative Database | ODbL, published in full |
 | Routes and descriptions shown to people (“Plat 3, over the footbridge · 4 min”) | Produced Works | need the credit to OpenStreetMap (section 4.3) |
 | The test fixtures in `tests/fixtures/osm/` | extracts of the Database, unchanged | ODbL |
 

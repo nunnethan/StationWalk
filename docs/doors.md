@@ -19,6 +19,8 @@ A wrong side is worse than none: somebody with a suitcase or a wheelchair waits 
 - `checked` is 1 when the number is on the track that trains going that way normally keep to. That catches two platforms with their numbers the wrong way round.
 - `checked` is 0 when that can’t be tested, because other lines run on both sides or on neither, or the line ends there. Those answers are only as good as the platform number in OpenStreetMap.
 
+I compared 272 stations with the platforms trains used on one day. At eight of them the map had the numbers the wrong way round for every train, and the file gives those trains no side. A mistake like that where `checked` is 0 would go unnoticed.
+
 ## How it works
 
 1. **What is beside each track.** Every 4 m along the track it looks straight out to the left and right. The first thing within 5 m counts: a platform, or another track.
@@ -57,4 +59,4 @@ python -m stationwalk doors --extract great-britain-latest.osm.pbf --out station
 python -m stationwalk doors --check stationwalk-doors.sqlite --csv stationwalk-doors-csv.zip
 ```
 
-It needs a C compiler and zlib, for the small program that reads the extract (`pick.c`), and not osmium. On an 18 GB Mac it took about three minutes and 2.8 GB of memory.
+It needs a C compiler and zlib, for the small program that reads the extract (`pick.c`), and not osmium. On an 18 GB Mac it took about three minutes and 2.3 GB of memory.

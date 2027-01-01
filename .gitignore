@@ -10,3 +10,4 @@ work/
 .pytest_cache/
 .DS_Store
 release/
+release-doors/

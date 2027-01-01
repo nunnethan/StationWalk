@@ -48,11 +48,10 @@ Each [release](../../releases) carries:
 |---|---|
 | `stationwalk-YYYY-MM-DD.sqlite.gz` | the database (SQLite, gzip) |
 | `stationwalk-YYYY-MM-DD-csv.zip` | the same tables as CSV, with the licence and provenance |
-| `stationwalk-doors-YYYY-MM-DD.sqlite.gz`, `-csv.zip` | the side the doors open, as a separate file (from 0.4) |
 | `provenance.json` | the OpenStreetMap extract, its date and SHA-256, the software version and counts |
 | `SHA256SUMS` | checksums of the files above |
 
-Database releases are tagged `db-YYYY-MM-DD`, after the date of the OpenStreetMap data. The software is tagged `vX.Y.Z`, and each database records the version that built it (`meta.software`). The columns are described in [docs/schema.md](docs/schema.md).
+Database releases are tagged `db-YYYY-MM-DD`, after the date of the OpenStreetMap data. The side the doors open is a separate file with releases of its own, tagged `doors-YYYY-MM-DD`. The software is tagged `vX.Y.Z`, and each database records the version that built it (`meta.software`). The columns are described in [docs/schema.md](docs/schema.md).
 
 ## Building it yourself
 

@@ -25,7 +25,6 @@ Every database that anyone uses publicly is first published here, byte for byte,
    - `stationwalk-YYYY-MM-DD-csv.zip`
    - `provenance.json`
    - `SHA256SUMS`
-   From 0.4, a release can also carry the doors file ([doors.md](doors.md)), built from the same extract with `python -m stationwalk doors … --release TAG`. Add its `.sqlite.gz` and `-csv.zip` to `release/` and to `SHA256SUMS`.
 5. **Publish** the release:
 
    ```
@@ -34,6 +33,16 @@ Every database that anyone uses publicly is first published here, byte for byte,
 
    `release/NOTES.md` is written by hand. It gives the extract date, the software version, the counts, what changed since the last release, and the attribution.
 6. **Only then** put the same file into use. Anyone running StationWalk in production should check the file’s SHA-256 against `SHA256SUMS` before switching to it.
+
+## The doors file
+
+The doors file ([doors.md](doors.md)) has releases of its own, tagged `doors-YYYY-MM-DD` after the extract’s date, and the same rules apply:
+
+```
+python -m stationwalk doors --extract work/great-britain-latest.osm.pbf --out work/stationwalk-doors.sqlite --release doors-YYYY-MM-DD
+scripts/package-doors.sh work/stationwalk-doors.sqlite doors-YYYY-MM-DD
+gh release create doors-YYYY-MM-DD release-doors/* --title "Doors YYYY-MM-DD" --notes-file NOTES
+```
 
 ## Keeping old releases
 
