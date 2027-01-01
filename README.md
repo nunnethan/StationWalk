@@ -2,6 +2,8 @@
 
 StationWalk works out how to walk between the platforms of Great Britain’s railway stations, and from each station to the stations near it, using only OpenStreetMap. For each station it builds a walking graph from the platforms, footbridges, subways, stairs, lifts, ramps, concourses, level crossings and nearby streets that OpenStreetMap contributors have mapped. It then finds a route for every ordered pair of platforms, with an estimated walking time and a short description such as “over the footbridge”.
 
+From 0.4 it also works out which side of the train the doors open at a platform ([docs/doors.md](docs/doors.md)).
+
 The results go into a single SQLite database, which is published with each release under the Open Database Licence. The software that builds it is under the MIT licence.
 
 ```
@@ -46,6 +48,7 @@ Each [release](../../releases) carries:
 |---|---|
 | `stationwalk-YYYY-MM-DD.sqlite.gz` | the database (SQLite, gzip) |
 | `stationwalk-YYYY-MM-DD-csv.zip` | the same tables as CSV, with the licence and provenance |
+| `stationwalk-doors-YYYY-MM-DD.sqlite.gz`, `-csv.zip` | the side the doors open, as a separate file (from 0.4) |
 | `provenance.json` | the OpenStreetMap extract, its date and SHA-256, the software version and counts |
 | `SHA256SUMS` | checksums of the files above |
 

@@ -25,6 +25,7 @@ Every database that anyone uses publicly is first published here, byte for byte,
    - `stationwalk-YYYY-MM-DD-csv.zip`
    - `provenance.json`
    - `SHA256SUMS`
+   From 0.4, a release can also carry the doors file ([doors.md](doors.md)), built from the same extract with `python -m stationwalk doors … --release TAG`. Add its `.sqlite.gz` and `-csv.zip` to `release/` and to `SHA256SUMS`.
 5. **Publish** the release:
 
    ```

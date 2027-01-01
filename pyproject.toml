@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stationwalk"
-version = "0.3.0"
-description = "Walks between platforms at Great Britain's railway stations, from OpenStreetMap"
+version = "0.4.0"
+description = "Walks between platforms at Great Britain's railway stations, and the side the doors open, from OpenStreetMap"
 readme = "README.md"
 license = {text = "MIT (software); databases built with it: ODbL 1.0"}
 requires-python = ">=3.12"
@@ -18,4 +18,7 @@ test = ["pytest>=8"]
 stationwalk = "stationwalk.__main__:main"
 
 [tool.setuptools]
-packages = ["stationwalk"]
+packages = ["stationwalk", "stationwalk.doors"]
+
+[tool.setuptools.package-data]
+"stationwalk.doors" = ["pick.c"]
